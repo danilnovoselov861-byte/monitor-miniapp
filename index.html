@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Monitor — рынок в реальном времени</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0B0E14;
+    --surface: #151B27;
+    --surface-alt: #1C2433;
+    --border: #262F42;
+    --accent: #D4A054;
+    --accent-dim: #8A6A38;
+    --positive: #34D399;
+    --negative: #F87171;
+    --text: #EDEFF4;
+    --text-dim: #8B93A7;
+    --text-faint: #545E76;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, sans-serif;
+    height: 100%;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    padding-bottom: 78px;
+  }
+
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* ---------- Ticker tape (signature element) ---------- */
+  .ticker-wrap {
+    background: linear-gradient(90deg, #17110A 0%, #1A1408 100%);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 9px 0;
+    flex-shrink: 0;
+  }
+  .ticker-track {
+    display: inline-flex;
+    animation: scroll-ticker 32s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ticker-track { animation: none; }
+  }
+  @keyframes scroll-ticker {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+  }
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.02em;
+  }
+  .ticker-item .sym { color: var(--accent); font-weight: 600; }
+  .ticker-item .chg.up { color: var(--positive); }
+  .ticker-item .chg.down { color: var(--negative); }
+  .ticker-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--text-faint); }
+
+  /* ---------- Header ---------- */
+  header {
+    padding: 22px 20px 14px;
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+  }
+  .brand-mark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 21px;
+    letter-spacing: -0.01em;
+  }
+  .brand-mark .accent-dot { color: var(--accent); }
+  .brand-sub {
+    color: var(--text-dim);
+    font-size: 12.5px;
+    margin-top: 3px;
+  }
+
+  /* ---------- Tab panels ---------- */
+  main {
+    flex: 1;
+    padding: 4px 20px 24px;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; animation: fade-in 0.25s ease; }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .section-label {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 18px 0 10px;
+  }
+  .section-label:first-child { margin-top: 4px; }
+
+  /* ---------- Coin cards ---------- */
+  .coin-list { display: flex; flex-direction: column; gap: 8px; }
+  .coin-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .coin-rank {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-faint);
+    width: 16px;
+    flex-shrink: 0;
+  }
+  .coin-id { flex: 1; min-width: 0; }
+  .coin-sym {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 14.5px;
+  }
+  .coin-name {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .coin-figures { text-align: right; flex-shrink: 0; }
+  .coin-price {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .coin-change {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .coin-change.up { color: var(--positive); }
+  .coin-change.down { color: var(--negative); }
+
+  /* ---------- Rate cards ---------- */
+  .rate-grid { display: flex; flex-direction: column; gap: 10px; }
+  .rate-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .rate-card::before {
+    content: '';
+    position: absolute;
+    top: -30%; right: -20%;
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(212,160,84,0.10) 0%, transparent 70%);
+  }
+  .rate-pair {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .rate-label {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .rate-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 27px;
+    font-weight: 600;
+    margin-top: 6px;
+    letter-spacing: -0.01em;
+  }
+  .rate-unit {
+    font-size: 13px;
+    color: var(--text-faint);
+    font-weight: 400;
+  }
+
+  /* ---------- Market panel ---------- */
+  .gauge-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px 20px 18px;
+    text-align: center;
+  }
+  .gauge-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+  }
+  .gauge-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 40px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+  .gauge-class {
+    font-size: 13.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .stat-label {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .stat-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px;
+    font-weight: 600;
+    margin-top: 5px;
+  }
+
+  /* ---------- States ---------- */
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface) 0%, var(--surface-alt) 50%, var(--surface) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s ease-in-out infinite;
+    border-radius: 14px;
+    height: 58px;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+  }
+  .empty-state .glyph { font-size: 26px; margin-bottom: 8px; }
+  .empty-state .title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .empty-state .hint { font-size: 13px; }
+  .retry-btn {
+    margin-top: 14px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: 10px;
+  }
+
+  .updated-at {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 16px;
+  }
+
+  /* ---------- Bottom nav ---------- */
+  nav {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(21,27,39,0.92);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    display: flex;
+    padding: 9px 12px calc(env(safe-area-inset-bottom, 0px) + 9px);
+    gap: 4px;
+  }
+  .tab-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    font-family: 'Inter', sans-serif;
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 8px 4px;
+    border-radius: 12px;
+    transition: color 0.15s ease;
+  }
+  .tab-btn.active { color: var(--accent); }
+  .tab-btn svg { width: 21px; height: 21px; }
+
+  /* ---------- Hero banner ---------- */
+  .hero-banner {
+    position: relative;
+    border-radius: 20px;
+    padding: 22px 20px 20px;
+    margin-bottom: 6px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #FFB13C 0%, #FF8A3D 45%, #FF5C7A 100%);
+    min-height: 128px;
+  }
+  .hero-banner::before {
+    content: '';
+    position: absolute;
+    top: -40%; right: -18%;
+    width: 220px; height: 220px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%);
+  }
+  .hero-banner::after {
+    content: '';
+    position: absolute;
+    bottom: -50%; left: -10%;
+    width: 180px; height: 180px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.12) 0%, transparent 70%);
+  }
+  .hero-label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: 'Inter', sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(20,10,0,0.72);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .hero-main {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .hero-sym {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 30px;
+    color: #1A1006;
+    letter-spacing: -0.01em;
+  }
+  .hero-change {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 16px;
+    color: #1A1006;
+    background: rgba(255,255,255,0.35);
+    padding: 3px 9px;
+    border-radius: 8px;
+  }
+  .hero-price {
+    position: relative;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    color: rgba(20,10,0,0.75);
+    margin-top: 4px;
+  }
+  .hero-sub {
+    position: relative;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    color: rgba(20,10,0,0.62);
+    margin-top: 10px;
+  }
+  .hero-skeleton {
+    border-radius: 20px;
+    min-height: 128px;
+    background: linear-gradient(90deg, var(--surface) 0%, var(--surface-alt) 50%, var(--surface) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s ease-in-out infinite;
+    margin-bottom: 6px;
+  }
+</style>
+</head>
+<body>
+
+  <div class="ticker-wrap">
+    <div class="ticker-track" id="tickerTrack">
+      <span class="ticker-item mono">Загрузка тикеров…</span>
+    </div>
+  </div>
+
+  <header>
+    <div class="brand">
+      <span class="brand-mark">Monitor<span class="accent-dot">.</span></span>
+    </div>
+    <div class="brand-sub">рынок в реальном времени</div>
+  </header>
+
+  <main>
+    <!-- Крипто -->
+    <section class="panel active" id="panel-crypto">
+      <div class="hero-skeleton" id="heroBanner"></div>
+
+      <div class="section-label">Топ-10 по капитализации</div>
+      <div class="coin-list" id="coinList">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+      <div class="updated-at" id="cryptoUpdated"></div>
+    </section>
+
+    <!-- Валюты -->
+    <section class="panel" id="panel-fiat">
+      <div class="section-label">Курс к рублю</div>
+      <div class="rate-grid" id="rateGrid">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+      <div class="updated-at" id="fiatUpdated"></div>
+    </section>
+
+    <!-- Рынок -->
+    <section class="panel" id="panel-market">
+      <div class="section-label">Настроение рынка</div>
+      <div class="gauge-card" id="fngCard">
+        <div class="skeleton" style="height:110px;"></div>
+      </div>
+      <div class="section-label">Обзор</div>
+      <div class="stat-grid" id="globalStats">
+        <div class="skeleton" style="height:70px;"></div>
+        <div class="skeleton" style="height:70px;"></div>
+      </div>
+      <div class="updated-at" id="marketUpdated"></div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="tab-btn active" data-tab="crypto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M14 7h6v6"/></svg>
+      Крипто
+    </button>
+    <button class="tab-btn" data-tab="fiat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/></svg>
+      Валюты
+    </button>
+    <button class="tab-btn" data-tab="market">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20a8 8 0 0 1 16 0"/><path d="M12 20V9"/><path d="M12 9l4-3"/></svg>
+      Рынок
+    </button>
+  </nav>
+
+<script>
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+
+  // ---------- Tabs ----------
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  const fmtPrice = (n) => {
+    if (n == null) return '—';
+    if (n >= 1000) return n.toLocaleString('ru-RU', { maximumFractionDigits: 0 });
+    if (n >= 1) return n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+    return n.toLocaleString('ru-RU', { maximumFractionDigits: 6 });
+  };
+  const fmtChange = (n) => (n == null ? '—' : (n >= 0 ? '+' : '') + n.toFixed(2) + '%');
+  const nowStr = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+  function emptyState(container, msg, retryFn) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="glyph">◌</div>
+        <div class="title">Не удалось загрузить</div>
+        <div class="hint">${msg}</div>
+        <button class="retry-btn" id="retryBtn">Повторить</button>
+      </div>`;
+    document.getElementById('retryBtn').addEventListener('click', retryFn);
+  }
+
+  // ---------- Crypto top-10 ----------
+  async function loadCrypto() {
+    const list = document.getElementById('coinList');
+    try {
+      const res = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=10&page=1&sparkline=false&price_change_percentage=24h');
+      if (!res.ok) throw new Error('bad status');
+      const coins = await res.json();
+
+      list.innerHTML = coins.map(c => {
+        const up = (c.price_change_percentage_24h || 0) >= 0;
+        return `
+          <div class="coin-card">
+            <div class="coin-rank mono">${c.market_cap_rank}</div>
+            <div class="coin-id">
+              <div class="coin-sym">${c.symbol.toUpperCase()}</div>
+              <div class="coin-name">${c.name}</div>
+            </div>
+            <div class="coin-figures">
+              <div class="coin-price">$${fmtPrice(c.current_price)}</div>
+              <div class="coin-change ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${fmtChange(c.price_change_percentage_24h)}</div>
+            </div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('cryptoUpdated').textContent = 'обновлено в ' + nowStr();
+      buildTicker(coins);
+      buildHero(coins);
+    } catch (e) {
+      emptyState(list, 'Проверьте соединение и попробуйте снова', loadCrypto);
+    }
+  }
+
+  function buildHero(coins) {
+    const banner = document.getElementById('heroBanner');
+    const leader = [...coins].sort((a, b) => (b.price_change_percentage_24h || -999) - (a.price_change_percentage_24h || -999))[0];
+    if (!leader) return;
+    const up = (leader.price_change_percentage_24h || 0) >= 0;
+    banner.className = 'hero-banner';
+    banner.innerHTML = `
+      <div class="hero-label">🔥 Лидер дня</div>
+      <div class="hero-main">
+        <span class="hero-sym">${leader.symbol.toUpperCase()}</span>
+        <span class="hero-change">${up ? '▲' : '▼'} ${fmtChange(leader.price_change_percentage_24h)}</span>
+      </div>
+      <div class="hero-price">$${fmtPrice(leader.current_price)}</div>
+      <div class="hero-sub">Наибольший рост за 24ч среди топ-10 по капитализации</div>`;
+  }
+
+  function buildTicker(coins) {
+    const track = document.getElementById('tickerTrack');
+    const items = coins.map(c => {
+      const up = (c.price_change_percentage_24h || 0) >= 0;
+      return `<span class="ticker-item">
+        <span class="sym">${c.symbol.toUpperCase()}</span>
+        <span class="mono">$${fmtPrice(c.current_price)}</span>
+        <span class="chg ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}${fmtChange(c.price_change_percentage_24h)}</span>
+      </span><span class="ticker-dot"></span>`;
+    }).join('');
+    track.innerHTML = items + items; // duplicate for seamless loop
+  }
+
+  // ---------- Fiat rates ----------
+  async function loadFiat() {
+    const grid = document.getElementById('rateGrid');
+    try {
+      const [usdRes, eurRes] = await Promise.all([
+        fetch('https://open.er-api.com/v6/latest/USD'),
+        fetch('https://open.er-api.com/v6/latest/EUR'),
+      ]);
+      const usd = await usdRes.json();
+      const eur = await eurRes.json();
+      const usdRub = usd.rates && usd.rates.RUB;
+      const eurRub = eur.rates && eur.rates.RUB;
+
+      if (!usdRub && !eurRub) throw new Error('no rates');
+
+      grid.innerHTML = `
+        <div class="rate-card">
+          <div class="rate-pair">
+            <div class="rate-label">USD / RUB</div>
+          </div>
+          <div class="rate-value">${usdRub ? usdRub.toFixed(2) : '—'} <span class="rate-unit">₽</span></div>
+        </div>
+        <div class="rate-card">
+          <div class="rate-pair">
+            <div class="rate-label">EUR / RUB</div>
+          </div>
+          <div class="rate-value">${eurRub ? eurRub.toFixed(2) : '—'} <span class="rate-unit">₽</span></div>
+        </div>`;
+      document.getElementById('fiatUpdated').textContent = 'обновлено в ' + nowStr();
+    } catch (e) {
+      emptyState(grid, 'Источник курсов временно недоступен', loadFiat);
+    }
+  }
+
+  // ---------- Market: fear/greed + global ----------
+  function gaugeColor(v) {
+    if (v <= 24) return '#F87171';
+    if (v <= 44) return '#F0A868';
+    if (v <= 55) return '#D4A054';
+    if (v <= 75) return '#8FCB8A';
+    return '#34D399';
+  }
+
+  async function loadMarket() {
+    const fngCard = document.getElementById('fngCard');
+    const statsGrid = document.getElementById('globalStats');
+    try {
+      const [fngRes, globalRes] = await Promise.all([
+        fetch('https://api.alternative.me/fng/?limit=1'),
+        fetch('https://api.coingecko.com/api/v3/global'),
+      ]);
+      const fngJson = await fngRes.json();
+      const globalJson = await globalRes.json();
+
+      const fng = fngJson.data && fngJson.data[0];
+      if (fng) {
+        const val = parseInt(fng.value, 10);
+        fngCard.innerHTML = `
+          <div class="gauge-title">Индекс страха и жадности</div>
+          <div class="gauge-value" style="color:${gaugeColor(val)}">${val}</div>
+          <div class="gauge-class">${fng.value_classification}</div>`;
+      }
+
+      const g = globalJson.data;
+      if (g) {
+        const cap = g.total_market_cap.usd;
+        const dom = g.market_cap_percentage.btc;
+        const change = g.market_cap_change_percentage_24h_usd;
+        const up = change >= 0;
+        statsGrid.innerHTML = `
+          <div class="stat-card">
+            <div class="stat-label">Капитализация</div>
+            <div class="stat-value">$${(cap / 1e12).toFixed(2)}T</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">За 24ч</div>
+            <div class="stat-value" style="color:${up ? 'var(--positive)' : 'var(--negative)'}">${up ? '▲' : '▼'} ${fmtChange(change)}</div>
+          </div>
+          <div class="stat-card" style="grid-column: span 2;">
+            <div class="stat-label">Доминация BTC</div>
+            <div class="stat-value">${dom.toFixed(1)}%</div>
+          </div>`;
+      }
+
+      document.getElementById('marketUpdated').textContent = 'обновлено в ' + nowStr();
+    } catch (e) {
+      emptyState(fngCard, 'Источник данных временно недоступен', loadMarket);
+      statsGrid.innerHTML = '';
+    }
+  }
+
+  loadCrypto();
+  loadFiat();
+  loadMarket();
+
+  // auto-refresh every 60s while the app is open
+  setInterval(loadCrypto, 60000);
+  setInterval(loadFiat, 90000);
+  setInterval(loadMarket, 90000);
+</script>
+</body>
+</html>
